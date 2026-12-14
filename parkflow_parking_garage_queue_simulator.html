@@ -1,0 +1,1995 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ParkFlow: Parking Garage Queue Simulator</title>
+  <!-- Load Tailwind CSS for responsive layout & utility styling -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Load Google Fonts: Inter & JetBrains Mono for crisp telemetry readouts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            navy: {
+              950: '#060d1a',
+              900: '#0b1426',
+              800: '#0f1b33',
+              750: '#142342',
+              700: '#1e293b',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* Custom scrollbar and range input aesthetics matching Dark Navy & Cyan-Blue theme */
+    body {
+      background-color: #060d1a;
+      color: #f1f5f9;
+      font-family: 'Inter', system-ui, sans-serif;
+    }
+
+    /* Custom Range Sliders */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      background: #1e293b;
+      border-radius: 9999px;
+      outline: none;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #38bdf8;
+      border: 2px solid #060d1a;
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.6);
+      cursor: pointer;
+      transition: transform 0.15s ease, background-color 0.15s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.18);
+      background: #7dd3fc;
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #38bdf8;
+      border: 2px solid #060d1a;
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.6);
+      cursor: pointer;
+    }
+    input[type="range"]:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    /* Subtle grid background texture */
+    .bg-grid-pattern {
+      background-image: radial-gradient(rgba(56, 189, 248, 0.08) 1px, transparent 1px);
+      background-size: 20px 20px;
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #060d1a;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #1e293b;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #334155;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-[#060d1a] text-slate-100 antialiased selection:bg-sky-500/30 selection:text-sky-200">
+
+  <!-- ==================== TOP NAVIGATION & TELEMETRY HEADER ==================== -->
+  <header class="sticky top-0 z-30 bg-[#0b1426]/95 backdrop-blur-md border-b border-[#1e293b] px-4 lg:px-6 py-3 shadow-lg">
+    <div class="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-4">
+      <!-- Brand & Course Context -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-400 to-blue-600 flex items-center justify-center shadow-md shadow-sky-500/20 shrink-0">
+          <!-- Custom SVG Parking / Queue Icon -->
+          <svg class="w-6 h-6 text-slate-950" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="18" height="18" rx="4" />
+            <path d="M9 17V7h4a3 3 0 0 1 0 6H9" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 class="text-lg sm:text-xl font-extrabold tracking-tight text-white">
+              Park<span class="text-[#38bdf8]">Flow</span>
+            </h1>
+            <span class="hidden sm:inline-block text-xs font-semibold px-2.5 py-0.5 rounded-full bg-sky-500/15 text-[#38bdf8] border border-sky-500/30">
+              DES &amp; Queuing Theory Lab
+            </span>
+          </div>
+          <p class="text-xs text-slate-400">Stochastic Discrete-Event Parking Garage &amp; Gate Queue Simulator</p>
+        </div>
+      </div>
+
+      <!-- Center Clock & Progress Readout -->
+      <div class="flex items-center gap-3 sm:gap-5 bg-[#0f1b33] border border-[#1e293b] px-3.5 py-2 rounded-xl">
+        <div>
+          <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Sim Clock</div>
+          <div class="font-mono text-sm sm:text-base font-bold text-[#38bdf8]">
+            <span id="headerClock">0.00</span> <span class="text-xs text-slate-400 font-normal">/ <span id="headerMaxClock">120</span>m</span>
+          </div>
+        </div>
+        <div class="h-7 w-px bg-[#1e293b]"></div>
+        <div class="w-24 sm:w-32">
+          <div class="flex justify-between text-[10px] text-slate-400 mb-1">
+            <span>Progress</span>
+            <span id="headerProgressPct" class="font-mono text-slate-200">0%</span>
+          </div>
+          <div class="w-full h-1.5 bg-[#060d1a] rounded-full overflow-hidden">
+            <div id="headerProgressBar" class="h-full bg-gradient-to-r from-[#38bdf8] to-[#3b82f6] transition-all duration-150" style="width: 0%"></div>
+          </div>
+        </div>
+        <div class="h-7 w-px bg-[#1e293b] hidden md:block"></div>
+        <div class="hidden md:block">
+          <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Status</div>
+          <div id="simStatusBadge" class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-300">
+            <span id="simStatusDot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+            <span id="simStatusText">Ready</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Playback Controls & Speed Selector -->
+      <div class="flex items-center gap-2 flex-wrap">
+        <button id="btnStartResume" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#38bdf8] hover:bg-sky-300 text-slate-950 font-bold text-xs sm:text-sm transition shadow-md shadow-sky-500/20 cursor-pointer">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+          <span id="btnStartResumeLabel">Start</span>
+        </button>
+        <button id="btnPause" disabled class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#0f1b33] hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed text-amber-400 border border-[#1e293b] font-semibold text-xs sm:text-sm transition cursor-pointer">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+          <span>Pause</span>
+        </button>
+        <button id="btnInstant" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#0f1b33] hover:bg-slate-800 text-emerald-400 border border-[#1e293b] font-semibold text-xs sm:text-sm transition cursor-pointer" title="Execute remaining events immediately">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg>
+          <span class="hidden sm:inline">Instant Finish</span>
+        </button>
+        <button id="btnReset" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#0f1b33] hover:bg-rose-950/50 text-slate-300 hover:text-rose-300 border border-[#1e293b] font-semibold text-xs sm:text-sm transition cursor-pointer">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+          <span>Reset</span>
+        </button>
+
+        <!-- Speed Multiplier -->
+        <div class="flex items-center bg-[#0f1b33] border border-[#1e293b] rounded-xl p-1">
+          <span class="text-[11px] text-slate-400 px-2 hidden xl:inline">Speed</span>
+          <select id="speedSelect" aria-label="Simulation Speed" class="bg-transparent text-xs sm:text-sm font-mono font-semibold text-[#38bdf8] px-2 py-1 rounded-lg focus:outline-none cursor-pointer">
+            <option value="1" class="bg-[#0f1b33]">1x</option>
+            <option value="2" class="bg-[#0f1b33]">2x</option>
+            <option value="5" selected class="bg-[#0f1b33]">5x</option>
+            <option value="10" class="bg-[#0f1b33]">10x</option>
+            <option value="25" class="bg-[#0f1b33]">25x</option>
+          </select>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== MAIN WORKSPACE GRID ==================== -->
+  <main class="flex-1 max-w-[1600px] w-full mx-auto px-4 lg:px-6 py-5 grid grid-cols-1 lg:grid-cols-12 gap-5">
+
+    <!-- LEFT SIDEBAR: SIMULATION PARAMETERS & QUICK PRESETS (3 Cols on Desktop) -->
+    <aside class="lg:col-span-3 flex flex-col gap-5">
+      <!-- Parameters Card -->
+      <section class="bg-[#0f1b33] border border-[#1e293b] rounded-2xl p-4 sm:p-5 shadow-xl">
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="text-sm font-bold uppercase tracking-wider text-slate-200 flex items-center gap-2">
+            <svg class="w-4 h-4 text-[#38bdf8]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+            Model Parameters
+          </h2>
+          <span id="paramLockHint" class="text-[11px] text-slate-400">Editable</span>
+        </div>
+
+        <div class="space-y-4">
+          <!-- 1. Entrance Gates -->
+          <div>
+            <div class="flex justify-between items-center text-xs mb-1.5">
+              <label for="paramGates" class="text-slate-300 font-medium">1. Entrance Gates (<span class="font-mono text-sky-300">c</span>)</label>
+              <span id="valGates" class="font-mono font-bold text-[#38bdf8] bg-[#060d1a] px-2 py-0.5 rounded-md border border-[#1e293b]">2 gates</span>
+            </div>
+            <input id="paramGates" type="range" min="1" max="6" step="1" value="2" />
+            <div class="flex justify-between text-[10px] text-slate-500 mt-0.5"><span>1</span><span>3</span><span>6</span></div>
+          </div>
+
+          <!-- 2. Average Vehicle Arrival Interval (1/lambda) -->
+          <div>
+            <div class="flex justify-between items-center text-xs mb-1.5">
+              <label for="paramArrival" class="text-slate-300 font-medium">2. Mean Arrival Interval (<span class="font-mono text-sky-300">1/&lambda;</span>)</label>
+              <span id="valArrival" class="font-mono font-bold text-[#38bdf8] bg-[#060d1a] px-2 py-0.5 rounded-md border border-[#1e293b]">2.0 min</span>
+            </div>
+            <input id="paramArrival" type="range" min="0.5" max="10" step="0.1" value="2.0" />
+            <div class="flex justify-between text-[10px] text-slate-500 mt-0.5"><span>0.5m (Heavy)</span><span>10.0m (Light)</span></div>
+          </div>
+
+          <!-- 3. Average Gate Processing Time (1/mu) -->
+          <div>
+            <div class="flex justify-between items-center text-xs mb-1.5">
+              <label for="paramService" class="text-slate-300 font-medium">3. Mean Gate Service (<span class="font-mono text-sky-300">1/&mu;</span>)</label>
+              <span id="valService" class="font-mono font-bold text-[#38bdf8] bg-[#060d1a] px-2 py-0.5 rounded-md border border-[#1e293b]">2.5 min</span>
+            </div>
+            <input id="paramService" type="range" min="1.0" max="10.0" step="0.5" value="2.5" />
+            <div class="flex justify-between text-[10px] text-slate-500 mt-0.5"><span>1.0m</span><span>5.0m</span><span>10.0m</span></div>
+          </div>
+
+          <!-- 4. Total Parking Garage Capacity (K) -->
+          <div>
+            <div class="flex justify-between items-center text-xs mb-1.5">
+              <label for="paramCapacity" class="text-slate-300 font-medium">4. Garage Capacity (<span class="font-mono text-sky-300">K</span>)</label>
+              <span id="valCapacity" class="font-mono font-bold text-[#38bdf8] bg-[#060d1a] px-2 py-0.5 rounded-md border border-[#1e293b]">50 spaces</span>
+            </div>
+            <input id="paramCapacity" type="range" min="20" max="200" step="5" value="50" />
+            <div class="flex justify-between text-[10px] text-slate-500 mt-0.5"><span>20</span><span>100</span><span>200</span></div>
+          </div>
+
+          <!-- 5. Average Parking Duration -->
+          <div>
+            <div class="flex justify-between items-center text-xs mb-1.5">
+              <label for="paramParking" class="text-slate-300 font-medium">5. Mean Parking Stay</label>
+              <span id="valParking" class="font-mono font-bold text-[#38bdf8] bg-[#060d1a] px-2 py-0.5 rounded-md border border-[#1e293b]">45 min</span>
+            </div>
+            <input id="paramParking" type="range" min="10" max="120" step="5" value="45" />
+            <div class="flex justify-between text-[10px] text-slate-500 mt-0.5"><span>10m</span><span>60m</span><span>120m</span></div>
+          </div>
+
+          <!-- 6. Total Simulation Duration -->
+          <div>
+            <div class="flex justify-between items-center text-xs mb-1.5">
+              <label for="paramDuration" class="text-slate-300 font-medium">6. Simulation Horizon (<span class="font-mono text-sky-300">T</span>)</label>
+              <span id="valDuration" class="font-mono font-bold text-[#38bdf8] bg-[#060d1a] px-2 py-0.5 rounded-md border border-[#1e293b]">120 min</span>
+            </div>
+            <input id="paramDuration" type="range" min="30" max="240" step="10" value="120" />
+            <div class="flex justify-between text-[10px] text-slate-500 mt-0.5"><span>30m</span><span>120m</span><span>240m</span></div>
+          </div>
+        </div>
+
+        <!-- Analytical Traffic Intensity Preview -->
+        <div class="mt-5 pt-4 border-t border-[#1e293b]">
+          <div class="flex items-center justify-between text-xs mb-1">
+            <span class="text-slate-400">Gate Traffic Intensity (<span class="font-mono">&rho; = &lambda; / c&mu;</span>)</span>
+            <span id="theoreticalRho" class="font-mono font-bold text-emerald-400">0.63</span>
+          </div>
+          <p id="theoreticalHint" class="text-[11px] text-slate-400 leading-relaxed">
+            Steady-state gate regime (&rho; &lt; 1.0). Gate service capacity exceeds arrival demand.
+          </p>
+        </div>
+      </section>
+
+      <!-- Quick Scenario Presets -->
+      <section class="bg-[#0f1b33] border border-[#1e293b] rounded-2xl p-4 sm:p-5 shadow-xl">
+        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-300 mb-3">Quick Load Configurations</h3>
+        <div class="grid grid-cols-1 gap-2">
+          <button data-preset="balanced" class="preset-btn text-left px-3 py-2.5 rounded-xl bg-[#060d1a] hover:bg-slate-900 border border-[#1e293b] hover:border-sky-500/50 transition cursor-pointer">
+            <div class="text-xs font-semibold text-sky-300">Balanced Campus Garage</div>
+            <div class="text-[11px] text-slate-400">2 gates, 2.0m arrivals, 50 spaces</div>
+          </button>
+          <button data-preset="bottleneck" class="preset-btn text-left px-3 py-2.5 rounded-xl bg-[#060d1a] hover:bg-slate-900 border border-[#1e293b] hover:border-amber-500/50 transition cursor-pointer">
+            <div class="text-xs font-semibold text-amber-400">Single-Gate Bottleneck (&rho; &gt; 1)</div>
+            <div class="text-[11px] text-slate-400">1 gate, 1.5m arrivals, 3.0m service</div>
+          </button>
+          <button data-preset="spillback" class="preset-btn text-left px-3 py-2.5 rounded-xl bg-[#060d1a] hover:bg-slate-900 border border-[#1e293b] hover:border-rose-500/50 transition cursor-pointer">
+            <div class="text-xs font-semibold text-rose-400">Full Garage Queue Spillback</div>
+            <div class="text-[11px] text-slate-400">3 gates, 1.0m arrivals, 25 spaces, 75m stay</div>
+          </button>
+          <button data-preset="highcap" class="preset-btn text-left px-3 py-2.5 rounded-xl bg-[#060d1a] hover:bg-slate-900 border border-[#1e293b] hover:border-emerald-500/50 transition cursor-pointer">
+            <div class="text-xs font-semibold text-emerald-400">High-Capacity Event Surge</div>
+            <div class="text-[11px] text-slate-400">4 gates, 0.8m arrivals, 150 spaces</div>
+          </button>
+        </div>
+      </section>
+    </aside>
+
+    <!-- RIGHT / CENTER CONTENT AREA (9 Cols on Desktop) -->
+    <div class="lg:col-span-9 flex flex-col gap-5">
+
+      <!-- 1. LIVE KPI TELEMETRY GRID (9 Required Statistics) -->
+      <section aria-label="Live Simulation Statistics" class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-3">
+        <!-- KPI 1: Total Arrived -->
+        <div class="bg-[#0f1b33] border border-[#1e293b] rounded-2xl p-3.5 shadow-md">
+          <div class="text-[11px] font-medium text-slate-400">Vehicles Arrived</div>
+          <div id="statArrived" class="font-mono text-2xl font-bold text-white mt-1">0</div>
+          <div class="text-[10px] text-slate-500 mt-0.5">Poisson arrivals</div>
+        </div>
+
+        <!-- KPI 2: Total Admitted -->
+        <div class="bg-[#0f1b33] border border-[#1e293b] rounded-2xl p-3.5 shadow-md">
+          <div class="text-[11px] font-medium text-slate-400">Vehicles Admitted</div>
+          <div id="statAdmitted" class="font-mono text-2xl font-bold text-[#38bdf8] mt-1">0</div>
+          <div class="text-[10px] text-slate-500 mt-0.5">Cleared entry gate</div>
+        </div>
+
+        <!-- KPI 3: Total Departed -->
+        <div class="bg-[#0f1b33] border border-[#1e293b] rounded-2xl p-3.5 shadow-md">
+          <div class="text-[11px] font-medium text-slate-400">Vehicles Departed</div>
+          <div id="statDeparted" class="font-mono text-2xl font-bold text-emerald-400 mt-1">0</div>
+          <div class="text-[10px] text-slate-500 mt-0.5">Completed stay</div>
+        </div>
+
+        <!-- KPI 4: Current Queue Length -->
+        <div class="bg-[#0f1b33] border border-[#1e293b] rounded-2xl p-3.5 shadow-md">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-medium text-slate-400">Current Queue (<span class="font-mono">L<sub>q</sub></span>)</span>
+            <span id="statMaxQueueBadge" class="text-[10px] font-mono text-slate-400">Max: 0</span>
+          </div>
+          <div id="statQueueLen" class="font-mono text-2xl font-bold text-amber-400 mt-1">0</div>
+          <div class="text-[10px] text-slate-500 mt-0.5">FIFO waiting line</div>
+        </div>
+
+        <!-- KPI 5: Available Parking Spaces -->
+        <div class="bg-[#0f1b33] border border-[#1e293b] rounded-2xl p-3.5 shadow-md">
+          <div class="text-[11px] font-medium text-slate-400">Available Spaces</div>
+          <div id="statAvailable" class="font-mono text-2xl font-bold text-emerald-400 mt-1">50</div>
+          <div id="statAvailableSub" class="text-[10px] text-slate-500 mt-0.5">of 50 total bays</div>
+        </div>
+
+        <!-- KPI 6: Avg Vehicle Waiting Time -->
+        <div class="bg-[#0f1b33] border border-[#1e293b] rounded-2xl p-3.5 shadow-md">
+          <div class="text-[11px] font-medium text-slate-400">Avg Wait Time (<span class="font-mono">W<sub>q</sub></span>)</div>
+          <div class="font-mono text-xl sm:text-2xl font-bold text-amber-300 mt-1"><span id="statAvgWait">0.00</span><span class="text-xs font-normal text-slate-400 ml-1">min</span></div>
+          <div class="text-[10px] text-slate-500 mt-0.5">Queue delay before gate</div>
+        </div>
+
+        <!-- KPI 7: Avg Time in System -->
+        <div class="bg-[#0f1b33] border border-[#1e293b] rounded-2xl p-3.5 shadow-md">
+          <div class="text-[11px] font-medium text-slate-400">Avg System Time (<span class="font-mono">W</span>)</div>
+          <div class="font-mono text-xl sm:text-2xl font-bold text-blue-300 mt-1"><span id="statAvgSystem">0.00</span><span class="text-xs font-normal text-slate-400 ml-1">min</span></div>
+          <div class="text-[10px] text-slate-500 mt-0.5">Wait + gate + parking</div>
+        </div>
+
+        <!-- KPI 8: Parking Garage Occupancy -->
+        <div class="bg-[#0f1b33] border border-[#1e293b] rounded-2xl p-3.5 shadow-md">
+          <div class="flex justify-between items-center">
+            <span class="text-[11px] font-medium text-slate-400">Garage Occupancy</span>
+            <span id="statOccupancyCount" class="font-mono text-[10px] text-slate-400">0/50</span>
+          </div>
+          <div id="statOccupancyPct" class="font-mono text-2xl font-bold text-sky-400 mt-1">0.0%</div>
+          <div class="w-full h-1.5 bg-[#060d1a] rounded-full overflow-hidden mt-1.5">
+            <div id="barOccupancy" class="h-full bg-sky-400 transition-all duration-150" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <!-- KPI 9: Entrance Gate Utilization -->
+        <div class="bg-[#0f1b33] border border-[#1e293b] rounded-2xl p-3.5 shadow-md col-span-2 sm:col-span-1 xl:col-span-2">
+          <div class="flex justify-between items-center">
+            <span class="text-[11px] font-medium text-slate-400">Entrance Gate Utilization (<span class="font-mono">&rho;<sub>obs</sub></span>)</span>
+            <span id="statActiveGates" class="font-mono text-[10px] text-slate-400">0 / 2 busy</span>
+          </div>
+          <div id="statGateUtil" class="font-mono text-2xl font-bold text-indigo-300 mt-1">0.0%</div>
+          <div class="w-full h-1.5 bg-[#060d1a] rounded-full overflow-hidden mt-1.5">
+            <div id="barGateUtil" class="h-full bg-indigo-400 transition-all duration-150" style="width: 0%"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. LIVE ANIMATED GARAGE & QUEUE VISUALIZATION CANVAS -->
+      <section class="bg-[#0f1b33] border border-[#1e293b] rounded-2xl p-4 shadow-xl">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div class="flex items-center gap-2.5">
+            <h2 class="text-sm font-bold uppercase tracking-wider text-slate-200">Live Discrete-Event Facility Visualization</h2>
+            <span id="garageFullBanner" class="hidden px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-500/20 text-rose-400 border border-rose-500/40 animate-pulse">
+              GARAGE FULL — ENTRY BLOCKED
+            </span>
+          </div>
+          <!-- Legend -->
+          <div class="flex flex-wrap items-center gap-3 text-[11px] text-slate-300">
+            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[#38bdf8]"></span>Queued Vehicle</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-400"></span>Gate Open / Free Space</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-amber-400"></span>Gate Processing</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-blue-500"></span>Parked Vehicle</span>
+          </div>
+        </div>
+
+        <!-- Responsive Canvas Container -->
+        <div id="canvasContainer" class="relative w-full h-[360px] sm:h-[410px] rounded-xl overflow-hidden border border-[#1e293b] bg-[#060d1a]">
+          <canvas id="simCanvas" class="block w-full h-full"></canvas>
+        </div>
+
+        <!-- Live Event Log Strip -->
+        <div class="mt-3 bg-[#060d1a] border border-[#1e293b] rounded-xl px-3.5 py-2 flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded bg-sky-500/15 text-[#38bdf8] border border-sky-500/30 shrink-0">FEL Log</span>
+            <div id="eventLogLine" class="font-mono text-xs text-slate-300 truncate">
+              [t=0.00m] System initialized. Press Start to begin discrete-event simulation.
+            </div>
+          </div>
+          <span id="felCountBadge" class="font-mono text-[11px] text-slate-400 shrink-0">Pending Events: 0</span>
+        </div>
+      </section>
+
+      <!-- 3. ANALYTICS TABS: TIME-SERIES CHARTS | SCENARIO COMPARISON | EDUCATIONAL GUIDE -->
+      <section class="bg-[#0f1b33] border border-[#1e293b] rounded-2xl shadow-xl overflow-hidden">
+        <!-- Tab Navigation Bar -->
+        <div class="flex flex-wrap border-b border-[#1e293b] bg-[#0b1426]/60 px-2 pt-2 gap-1">
+          <button data-tab="charts" class="tab-btn active px-4 py-2.5 rounded-t-xl text-xs sm:text-sm font-semibold text-[#38bdf8] bg-[#0f1b33] border-t border-x border-[#1e293b] cursor-pointer">
+            Time-Series Analytics
+          </button>
+          <button data-tab="compare" class="tab-btn px-4 py-2.5 rounded-t-xl text-xs sm:text-sm font-semibold text-slate-400 hover:text-slate-200 transition cursor-pointer">
+            Scenario Comparison Lab
+          </button>
+          <button data-tab="education" class="tab-btn px-4 py-2.5 rounded-t-xl text-xs sm:text-sm font-semibold text-slate-400 hover:text-slate-200 transition cursor-pointer">
+            Queuing Theory &amp; DES Guide
+          </button>
+        </div>
+
+        <!-- TAB PANEL 1: TIME-SERIES CHARTS -->
+        <div id="tab-charts" class="tab-panel p-4 sm:p-5">
+          <div class="grid grid-cols-1 xl:grid-cols-2 gap-5">
+            <!-- Chart 1: Queue Length Over Time -->
+            <div class="bg-[#060d1a] border border-[#1e293b] rounded-xl p-4">
+              <div class="flex items-center justify-between mb-2">
+                <div>
+                  <h3 class="text-xs sm:text-sm font-bold text-slate-200">FIFO Queue Length Over Simulation Time</h3>
+                  <p class="text-[11px] text-slate-400">Vehicles waiting for an available gate &amp; parking space</p>
+                </div>
+                <span id="chartQueuePeak" class="font-mono text-xs px-2 py-1 rounded bg-amber-500/10 text-amber-400 border border-amber-500/30">Peak: 0</span>
+              </div>
+              <div class="w-full h-[220px]">
+                <canvas id="queueChartCanvas" class="block w-full h-full"></canvas>
+              </div>
+            </div>
+
+            <!-- Chart 2: Parking Occupancy Over Time -->
+            <div class="bg-[#060d1a] border border-[#1e293b] rounded-xl p-4">
+              <div class="flex items-center justify-between mb-2">
+                <div>
+                  <h3 class="text-xs sm:text-sm font-bold text-slate-200">Parking Garage Occupancy (%) Over Time</h3>
+                  <p class="text-[11px] text-slate-400">Percentage of total capacity occupied (100% triggers blocking)</p>
+                </div>
+                <span id="chartOccPeak" class="font-mono text-xs px-2 py-1 rounded bg-sky-500/10 text-[#38bdf8] border border-sky-500/30">Peak: 0%</span>
+              </div>
+              <div class="w-full h-[220px]">
+                <canvas id="occupancyChartCanvas" class="block w-full h-full"></canvas>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB PANEL 2: SCENARIO COMPARISON LAB -->
+        <div id="tab-compare" class="tab-panel hidden p-4 sm:p-5 space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 class="text-sm sm:text-base font-bold text-white">Multi-Configuration Scenario Experimentation</h3>
+              <p class="text-xs text-slate-400">Compare system performance across parameter configurations (averaged across 5 stochastic DES replications per scenario).</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button data-comp-preset="gates" class="comp-preset-btn px-3 py-1.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 text-[#38bdf8] border border-sky-500/30 text-xs font-semibold transition cursor-pointer">
+                Compare: 1 Gate vs. 3 Gates
+              </button>
+              <button data-comp-preset="arrivals" class="comp-preset-btn px-3 py-1.5 rounded-xl bg-blue-500/15 hover:bg-blue-500/25 text-blue-300 border border-blue-500/30 text-xs font-semibold transition cursor-pointer">
+                Compare: Low vs. High Arrival Rate
+              </button>
+              <button data-comp-preset="capacity" class="comp-preset-btn px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 text-xs font-semibold transition cursor-pointer">
+                Compare: Small vs. Large Garage
+              </button>
+              <button id="btnSnapshotCurrent" class="px-3 py-1.5 rounded-xl bg-[#060d1a] hover:bg-slate-900 text-slate-200 border border-[#1e293b] text-xs font-semibold transition cursor-pointer">
+                + Add Current Config
+              </button>
+              <button id="btnClearCompare" class="px-2.5 py-1.5 rounded-xl bg-[#060d1a] hover:text-rose-400 text-slate-400 border border-[#1e293b] text-xs font-semibold transition cursor-pointer">
+                Clear
+              </button>
+            </div>
+          </div>
+
+          <!-- Comparison Visual Bar Chart -->
+          <div class="bg-[#060d1a] border border-[#1e293b] rounded-xl p-4">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <span class="text-xs font-bold uppercase tracking-wider text-slate-300">Comparative Performance Metrics (Mean of 5 DES Runs)</span>
+              <div class="flex items-center gap-4 text-[11px] text-slate-300">
+                <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-amber-400"></span>Avg Wait Time (min)</span>
+                <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[#38bdf8]"></span>Peak Queue Length</span>
+                <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-400"></span>Gate Utilization (%)</span>
+              </div>
+            </div>
+            <div class="w-full h-[210px]">
+              <canvas id="comparisonChartCanvas" class="block w-full h-full"></canvas>
+            </div>
+          </div>
+
+          <!-- Comparison Results Table -->
+          <div class="overflow-x-auto rounded-xl border border-[#1e293b]">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="bg-[#060d1a] text-slate-400 border-b border-[#1e293b]">
+                  <th class="py-3 px-3.5 font-semibold">Scenario Name</th>
+                  <th class="py-3 px-3 font-semibold">Config (Gates / 1/&lambda; / Cap)</th>
+                  <th class="py-3 px-3 font-semibold text-right">Admitted / Arrived</th>
+                  <th class="py-3 px-3 font-semibold text-right">Avg Wait (W<sub>q</sub>)</th>
+                  <th class="py-3 px-3 font-semibold text-right">Avg System (W)</th>
+                  <th class="py-3 px-3 font-semibold text-right">Max Queue</th>
+                  <th class="py-3 px-3 font-semibold text-right">Gate Util.</th>
+                  <th class="py-3 px-3.5 font-semibold text-right">Avg Occupancy</th>
+                </tr>
+              </thead>
+              <tbody id="comparisonTableBody" class="divide-y divide-[#1e293b] bg-[#0b1426]/40">
+                <!-- Populated dynamically -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- TAB PANEL 3: EDUCATIONAL SECTION -->
+        <div id="tab-education" class="tab-panel hidden p-4 sm:p-5 space-y-4">
+          <div class="bg-[#060d1a] border border-[#1e293b] rounded-xl p-4">
+            <h3 class="text-sm sm:text-base font-bold text-[#38bdf8] mb-1">Computer Science Modeling &amp; Simulation Reference</h3>
+            <p class="text-xs text-slate-300 leading-relaxed">
+              ParkFlow models a finite-capacity multi-server queuing network <span class="font-mono text-sky-300">M/M/c/K</span> coupled with a parking stay reservoir. Below are the foundational stochastic modeling and discrete-event simulation principles implemented in this engine.
+            </p>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            <!-- Card 1: Arrival Rate -->
+            <div class="bg-[#060d1a] border border-[#1e293b] rounded-xl p-4">
+              <div class="flex items-center justify-between mb-2">
+                <h4 class="text-xs font-bold uppercase tracking-wider text-sky-300">1. Arrival Rate (&lambda;) &amp; Poisson Process</h4>
+                <span class="font-mono text-xs text-slate-400">&lambda; = 1 / E[A]</span>
+              </div>
+              <p class="text-xs text-slate-300 leading-relaxed">
+                Vehicles arrive randomly and independently according to a <strong>Poisson process</strong> with average rate <span class="font-mono">&lambda;</span> vehicles per minute. Interarrival times follow an exponential distribution generated via inverse transform sampling: <span class="font-mono text-sky-200">t = -(1/&lambda;) ln(1 - U)</span>.
+              </p>
+            </div>
+
+            <!-- Card 2: Service Rate -->
+            <div class="bg-[#060d1a] border border-[#1e293b] rounded-xl p-4">
+              <div class="flex items-center justify-between mb-2">
+                <h4 class="text-xs font-bold uppercase tracking-wider text-emerald-400">2. Service Rate (&mu;) &amp; Parallel Gates (c)</h4>
+                <span class="font-mono text-xs text-slate-400">&mu; = 1 / E[S]</span>
+              </div>
+              <p class="text-xs text-slate-300 leading-relaxed">
+                Each entrance gate acts as an independent server processing tickets or transponders at mean rate <span class="font-mono">&mu;</span> vehicles/minute. With <span class="font-mono">c</span> parallel gates, the maximum combined entry throughput is <span class="font-mono text-emerald-300">c &middot; &mu;</span> vehicles/minute.
+              </p>
+            </div>
+
+            <!-- Card 3: Queue Length -->
+            <div class="bg-[#060d1a] border border-[#1e293b] rounded-xl p-4">
+              <div class="flex items-center justify-between mb-2">
+                <h4 class="text-xs font-bold uppercase tracking-wider text-amber-400">3. Queue Length (L<sub>q</sub>) &amp; Blocking</h4>
+                <span class="font-mono text-xs text-slate-400">L = &lambda;W</span>
+              </div>
+              <p class="text-xs text-slate-300 leading-relaxed">
+                The number of vehicles waiting outside the gates before service begins. Queue growth occurs either when arrival demand exceeds gate service capacity (<span class="font-mono">&lambda; &gt; c&mu;</span>) or when all <span class="font-mono">K</span> garage spaces are full, blocking gate admission until a parked vehicle departs.
+              </p>
+            </div>
+
+            <!-- Card 4: Waiting Time -->
+            <div class="bg-[#060d1a] border border-[#1e293b] rounded-xl p-4">
+              <div class="flex items-center justify-between mb-2">
+                <h4 class="text-xs font-bold uppercase tracking-wider text-blue-300">4. Waiting Time (W<sub>q</sub>) &amp; System Time (W)</h4>
+                <span class="font-mono text-xs text-slate-400">W = W<sub>q</sub> + S + P</span>
+              </div>
+              <p class="text-xs text-slate-300 leading-relaxed">
+                <strong>Waiting time (<span class="font-mono">W<sub>q</sub></span>)</strong> is the elapsed time from a vehicle's arrival until an entrance gate begins processing it. <strong>Total time in system (<span class="font-mono">W</span>)</strong> encompasses queue wait time, gate service duration, and parking stay duration.
+              </p>
+            </div>
+
+            <!-- Card 5: Resource Utilization -->
+            <div class="bg-[#060d1a] border border-[#1e293b] rounded-xl p-4">
+              <div class="flex items-center justify-between mb-2">
+                <h4 class="text-xs font-bold uppercase tracking-wider text-indigo-300">5. Resource Utilization (&rho;)</h4>
+                <span class="font-mono text-xs text-slate-400">&rho; = &lambda; / (c&mu;)</span>
+              </div>
+              <p class="text-xs text-slate-300 leading-relaxed">
+                Measures the proportion of total gate capacity actively busy over time, integrated continuously via <span class="font-mono">&int; BusyGates(t)dt / (c &middot; T)</span>. When <span class="font-mono">&rho; &rarr; 1.0</span>, queue lengths and waiting times grow non-linearly toward congestion.
+              </p>
+            </div>
+
+            <!-- Card 6: FIFO & Discrete-Event Simulation -->
+            <div class="bg-[#060d1a] border border-[#1e293b] rounded-xl p-4">
+              <div class="flex items-center justify-between mb-2">
+                <h4 class="text-xs font-bold uppercase tracking-wider text-rose-300">6. FIFO Discipline &amp; Event-Scheduling DES</h4>
+                <span class="font-mono text-xs text-slate-400">Min-Heap FEL</span>
+              </div>
+              <p class="text-xs text-slate-300 leading-relaxed">
+                Vehicles are served strictly in <strong>First-In, First-Out (FIFO)</strong> order. Rather than stepping by fixed time increments, the <strong>Discrete-Event Simulation</strong> jumps between exact state-changing timestamps (<span class="font-mono">ARRIVAL</span>, <span class="font-mono">GATE_COMPLETE</span>, <span class="font-mono">DEPARTURE</span>) stored in a priority queue.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- ==================== SIMULATION ENGINE & INTERACTIVE UI LOGIC ==================== -->
+  <script>
+    /**
+     * ============================================================================
+     * PARKFLOW DISCRETE-EVENT SIMULATION (DES) ENGINE
+     * ============================================================================
+     * Implements an authentic event-scheduling world view with:
+     *  - Min-Heap Priority Queue for Future Event List (FEL)
+     *  - Inverse-Transform Exponential Variate Generator
+     *  - Strict FIFO waiting queue
+     *  - Finite-capacity blocking (when garage spaces = 0, gates hold admission)
+     *  - Continuous time-weighted statistics integration
+     */
+
+    class MinHeap {
+      constructor() {
+        this.data = [];
+      }
+      size() {
+        return this.data.length;
+      }
+      peek() {
+        return this.data.length > 0 ? this.data[0] : null;
+      }
+      push(event) {
+        this.data.push(event);
+        this._bubbleUp(this.data.length - 1);
+      }
+      pop() {
+        if (this.data.length === 0) return null;
+        const top = this.data[0];
+        const bottom = this.data.pop();
+        if (this.data.length > 0) {
+          this.data[0] = bottom;
+          this._sinkDown(0);
+        }
+        return top;
+      }
+      _bubbleUp(idx) {
+        while (idx > 0) {
+          const parent = Math.floor((idx - 1) / 2);
+          if (this.data[idx].time < this.data[parent].time) {
+            [this.data[idx], this.data[parent]] = [this.data[parent], this.data[idx]];
+            idx = parent;
+          } else {
+            break;
+          }
+        }
+      }
+      _sinkDown(idx) {
+        const len = this.data.length;
+        while (true) {
+          let smallest = idx;
+          const left = 2 * idx + 1;
+          const right = 2 * idx + 2;
+          if (left < len && this.data[left].time < this.data[smallest].time) {
+            smallest = left;
+          }
+          if (right < len && this.data[right].time < this.data[smallest].time) {
+            smallest = right;
+          }
+          if (smallest !== idx) {
+            [this.data[idx], this.data[smallest]] = [this.data[smallest], this.data[idx]];
+            idx = smallest;
+          } else {
+            break;
+          }
+        }
+      }
+    }
+
+    /**
+     * Generates an exponentially distributed random variate with given mean
+     * using inverse transform sampling: X = -mean * ln(1 - U).
+     */
+    function sampleExponential(mean) {
+      let u = Math.random();
+      while (u <= 1e-12 || u >= 1.0) {
+        u = Math.random();
+      }
+      return -mean * Math.log(1 - u);
+    }
+
+    /**
+     * Core Discrete-Event Simulation Model for the Parking Garage
+     */
+    class ParkingGarageDES {
+      constructor(config) {
+        this.config = { ...config };
+        this.reset();
+      }
+
+      reset(newConfig = null) {
+        if (newConfig) {
+          this.config = { ...newConfig };
+        }
+        const { gates, capacity, arrivalInterval, duration } = this.config;
+
+        this.clock = 0.0;
+        this.isComplete = false;
+        this.fel = new MinHeap();
+        this.fifoQueue = []; // Strict FIFO array of vehicle objects
+
+        // Entrance Gates State
+        this.gates = Array.from({ length: gates }, (_, i) => ({
+          id: i,
+          busy: false,
+          vehicle: null,
+          serviceStartTime: 0,
+          serviceEndTime: 0
+        }));
+
+        // Garage Parking Stalls (null = vacant, object = parked vehicle)
+        this.stalls = new Array(capacity).fill(null);
+        this.occupiedCount = 0;
+        this.reservedInGateCount = 0; // Vehicles currently inside gate heading to reserved stall
+
+        // Counters & Accumulators
+        this.nextVehicleId = 1;
+        this.totalArrived = 0;
+        this.totalAdmitted = 0;
+        this.totalDeparted = 0;
+        this.maxQueueLength = 0;
+
+        this.totalWaitTime = 0.0;
+        this.waitedVehicleCount = 0;
+        this.totalSystemTime = 0.0;
+        this.completedSystemCount = 0;
+
+        // Time-weighted integrals for exact utilization and average queue/occupancy
+        this.lastEventTime = 0.0;
+        this.areaQueueLength = 0.0;
+        this.areaOccupiedSpaces = 0.0;
+        this.areaBusyGates = 0.0;
+
+        // Time-series history for charts
+        this.history = [{
+          time: 0,
+          queueLength: 0,
+          occupancyPct: 0,
+          gateUtilPct: 0
+        }];
+        this.lastSampleTime = 0.0;
+
+        // Latest event message for UI log
+        this.latestLog = '[t=0.00m] Ready. Initial arrival event scheduled.';
+
+        // Schedule the very first vehicle arrival
+        const firstArrivalTime = sampleExponential(arrivalInterval);
+        if (firstArrivalTime <= duration) {
+          this.fel.push({
+            time: firstArrivalTime,
+            type: 'ARRIVAL'
+          });
+        }
+      }
+
+      /**
+       * Updates continuous time-weighted integrals up to `newTime`
+       */
+      _accumulateTimeIntegrals(newTime) {
+        const dt = newTime - this.lastEventTime;
+        if (dt > 0) {
+          const busyGates = this.gates.filter(g => g.busy).length;
+          this.areaQueueLength += this.fifoQueue.length * dt;
+          this.areaOccupiedSpaces += this.occupiedCount * dt;
+          this.areaBusyGates += busyGates * dt;
+          this.lastEventTime = newTime;
+        }
+      }
+
+      /**
+       * Records a data point for time-series charts
+       */
+      _recordHistoryPoint(t) {
+        const busyGates = this.gates.filter(g => g.busy).length;
+        const occPct = (this.occupiedCount / this.config.capacity) * 100;
+        const utilPct = (busyGates / this.config.gates) * 100;
+        this.history.push({
+          time: t,
+          queueLength: this.fifoQueue.length,
+          occupancyPct: occPct,
+          gateUtilPct: utilPct
+        });
+        this.lastSampleTime = t;
+      }
+
+      /**
+       * Core Dispatch Logic: Assigns queued FIFO vehicles to IDLE gates
+       * ONLY when an available parking space exists (prevents over-capacity).
+       */
+      _tryAssignGates() {
+        while (this.fifoQueue.length > 0) {
+          // Check if garage has an unreserved empty space
+          const effectiveOccupied = this.occupiedCount + this.reservedInGateCount;
+          if (effectiveOccupied >= this.config.capacity) {
+            // Garage is at capacity: vehicles must wait in FIFO queue until a DEPARTURE frees a space
+            break;
+          }
+
+          // Find an idle entrance gate
+          const idleGate = this.gates.find(g => !g.busy);
+          if (!idleGate) {
+            break;
+          }
+
+          // Pop front vehicle (Strict FIFO)
+          const vehicle = this.fifoQueue.shift();
+          const waitTime = this.clock - vehicle.arrivalTime;
+          this.totalWaitTime += waitTime;
+          this.waitedVehicleCount += 1;
+
+          // Generate exponential gate processing time
+          const serviceDuration = sampleExponential(this.config.serviceTime);
+          const completionTime = this.clock + serviceDuration;
+
+          idleGate.busy = true;
+          idleGate.vehicle = vehicle;
+          idleGate.serviceStartTime = this.clock;
+          idleGate.serviceEndTime = completionTime;
+          this.reservedInGateCount += 1;
+
+          this.fel.push({
+            time: completionTime,
+            type: 'GATE_SERVICE_COMPLETE',
+            gateId: idleGate.id,
+            vehicle
+          });
+        }
+      }
+
+      /**
+       * Advances the simulation clock continuously up to `targetTime`,
+       * processing every discrete event occurring at or before `targetTime`.
+       */
+      advanceTo(targetTime) {
+        const horizon = this.config.duration;
+        const cappedTarget = Math.min(targetTime, horizon);
+
+        while (this.fel.size() > 0 && this.fel.peek().time <= cappedTarget) {
+          const event = this.fel.pop();
+          this._accumulateTimeIntegrals(event.time);
+          this.clock = event.time;
+
+          if (event.type === 'ARRIVAL') {
+            this._handleArrival();
+          } else if (event.type === 'GATE_SERVICE_COMPLETE') {
+            this._handleGateComplete(event);
+          } else if (event.type === 'DEPARTURE') {
+            this._handleDeparture(event);
+          }
+
+          // Record history snapshot if at least 0.5 sim minutes elapsed or key state changed
+          if (this.clock - this.lastSampleTime >= 0.4) {
+            this._recordHistoryPoint(this.clock);
+          }
+        }
+
+        // Advance continuous clock smoothly between discrete events
+        if (cappedTarget > this.clock) {
+          this._accumulateTimeIntegrals(cappedTarget);
+          this.clock = cappedTarget;
+          if (this.clock - this.lastSampleTime >= 1.0) {
+            this._recordHistoryPoint(this.clock);
+          }
+        }
+
+        // Check horizon termination
+        if (this.clock >= horizon && !this.isComplete) {
+          this.isComplete = true;
+          this._recordHistoryPoint(this.clock);
+          this.latestLog = `[t=${this.clock.toFixed(2)}m] Simulation horizon reached (${horizon}m).`;
+        }
+      }
+
+      /**
+       * Executes the entire simulation instantly from current clock to horizon
+       */
+      runToCompletion() {
+        this.advanceTo(this.config.duration);
+      }
+
+      _handleArrival() {
+        const vehicle = {
+          id: this.nextVehicleId++,
+          arrivalTime: this.clock,
+          colorHue: (this.nextVehicleId * 47) % 360
+        };
+        this.totalArrived += 1;
+
+        // Schedule next Poisson arrival if within simulation duration
+        const nextArrivalTime = this.clock + sampleExponential(this.config.arrivalInterval);
+        if (nextArrivalTime <= this.config.duration) {
+          this.fel.push({
+            time: nextArrivalTime,
+            type: 'ARRIVAL'
+          });
+        }
+
+        // Enter FIFO waiting queue
+        this.fifoQueue.push(vehicle);
+        if (this.fifoQueue.length > this.maxQueueLength) {
+          this.maxQueueLength = this.fifoQueue.length;
+        }
+
+        const isFull = (this.occupiedCount + this.reservedInGateCount) >= this.config.capacity;
+        this.latestLog = `[t=${this.clock.toFixed(2)}m] Vehicle #${vehicle.id} arrived -> ${
+          isFull ? 'Garage FULL, waiting in queue' : `Joined FIFO queue (len: ${this.fifoQueue.length})`
+        }`;
+
+        // Attempt immediate gate assignment
+        this._tryAssignGates();
+      }
+
+      _handleGateComplete(event) {
+        const gate = this.gates[event.gateId];
+        const vehicle = event.vehicle;
+
+        // Free gate
+        gate.busy = false;
+        gate.vehicle = null;
+        this.reservedInGateCount = Math.max(0, this.reservedInGateCount - 1);
+
+        // Assign vehicle to first available physical parking bay
+        const stallIdx = this.stalls.findIndex(s => s === null);
+        if (stallIdx !== -1) {
+          const parkingStay = sampleExponential(this.config.parkingDuration);
+          const departureTime = this.clock + parkingStay;
+
+          this.stalls[stallIdx] = {
+            ...vehicle,
+            stallIdx,
+            parkStartTime: this.clock,
+            departureTime
+          };
+          this.occupiedCount += 1;
+          this.totalAdmitted += 1;
+
+          this.fel.push({
+            time: departureTime,
+            type: 'DEPARTURE',
+            stallIdx,
+            vehicle
+          });
+
+          this.latestLog = `[t=${this.clock.toFixed(2)}m] Vehicle #${vehicle.id} cleared Gate ${gate.id + 1} -> Parked in Bay #${stallIdx + 1}`;
+        }
+
+        // Dispatch next waiting vehicle in FIFO queue to this newly freed gate
+        this._tryAssignGates();
+      }
+
+      _handleDeparture(event) {
+        const { stallIdx, vehicle } = event;
+        if (this.stalls[stallIdx] !== null) {
+          this.stalls[stallIdx] = null;
+          this.occupiedCount = Math.max(0, this.occupiedCount - 1);
+          this.totalDeparted += 1;
+
+          const systemTime = this.clock - vehicle.arrivalTime;
+          this.totalSystemTime += systemTime;
+          this.completedSystemCount += 1;
+
+          this.latestLog = `[t=${this.clock.toFixed(2)}m] Vehicle #${vehicle.id} departed Bay #${stallIdx + 1} (System time: ${systemTime.toFixed(1)}m)`;
+        }
+
+        // Crucial: If vehicles were blocked in FIFO queue due to full garage, wake up gates now
+        this._tryAssignGates();
+      }
+
+      /**
+       * Computes comprehensive real-time & summary metrics from true event integrals
+       */
+      getMetrics() {
+        const { gates, capacity } = this.config;
+        const availableSpaces = capacity - this.occupiedCount;
+        const occupancyPct = (this.occupiedCount / capacity) * 100;
+        const avgOccupancyPct = this.clock > 0
+          ? (this.areaOccupiedSpaces / (capacity * this.clock)) * 100
+          : 0;
+
+        // Average waiting time includes vehicles that have entered gates + currently waiting vehicles
+        let currentQueuedWaitSum = 0;
+        for (const v of this.fifoQueue) {
+          currentQueuedWaitSum += (this.clock - v.arrivalTime);
+        }
+        const totalWaiters = this.waitedVehicleCount + this.fifoQueue.length;
+        const avgWaitTime = totalWaiters > 0
+          ? (this.totalWaitTime + currentQueuedWaitSum) / totalWaiters
+          : 0;
+
+        // Average time in system (completed vehicles, or active elapsed time if none departed yet)
+        let avgSystemTime = 0;
+        if (this.completedSystemCount > 0) {
+          avgSystemTime = this.totalSystemTime / this.completedSystemCount;
+        } else if (this.totalArrived > 0) {
+          // Live estimate while early vehicles are still parked
+          let activeSum = currentQueuedWaitSum;
+          for (const g of this.gates) {
+            if (g.busy && g.vehicle) activeSum += (this.clock - g.vehicle.arrivalTime);
+          }
+          for (const s of this.stalls) {
+            if (s) activeSum += (this.clock - s.arrivalTime);
+          }
+          avgSystemTime = activeSum / this.totalArrived;
+        }
+
+        // True gate utilization from busy-time integral
+        const gateUtilizationPct = this.clock > 0
+          ? Math.min(100, (this.areaBusyGates / (gates * this.clock)) * 100)
+          : 0;
+
+        const busyGatesCount = this.gates.filter(g => g.busy).length;
+
+        return {
+          clock: this.clock,
+          totalArrived: this.totalArrived,
+          totalAdmitted: this.totalAdmitted,
+          totalDeparted: this.totalDeparted,
+          currentQueueLength: this.fifoQueue.length,
+          maxQueueLength: this.maxQueueLength,
+          availableSpaces,
+          occupiedCount: this.occupiedCount,
+          capacity,
+          occupancyPct,
+          avgOccupancyPct,
+          avgWaitTime,
+          avgSystemTime,
+          gateUtilizationPct,
+          busyGatesCount,
+          totalGates: gates,
+          pendingEvents: this.fel.size()
+        };
+      }
+    }
+
+    /**
+     * ============================================================================
+     * APPLICATION CONTROLLER & VISUALIZATION RENDERERS
+     * ============================================================================
+     */
+    const state = {
+      running: false,
+      speed: 5, // simulation minutes per real second
+      lastFrameTimestamp: null,
+      comparisonScenarios: []
+    };
+
+    function readConfigFromInputs() {
+      return {
+        gates: parseInt(document.getElementById('paramGates').value, 10),
+        arrivalInterval: parseFloat(document.getElementById('paramArrival').value),
+        serviceTime: parseFloat(document.getElementById('paramService').value),
+        capacity: parseInt(document.getElementById('paramCapacity').value, 10),
+        parkingDuration: parseInt(document.getElementById('paramParking').value, 10),
+        duration: parseInt(document.getElementById('paramDuration').value, 10)
+      };
+    }
+
+    // Instantiate primary DES engine
+    const sim = new ParkingGarageDES(readConfigFromInputs());
+
+    // DOM Element References
+    const el = {
+      paramGates: document.getElementById('paramGates'),
+      paramArrival: document.getElementById('paramArrival'),
+      paramService: document.getElementById('paramService'),
+      paramCapacity: document.getElementById('paramCapacity'),
+      paramParking: document.getElementById('paramParking'),
+      paramDuration: document.getElementById('paramDuration'),
+      valGates: document.getElementById('valGates'),
+      valArrival: document.getElementById('valArrival'),
+      valService: document.getElementById('valService'),
+      valCapacity: document.getElementById('valCapacity'),
+      valParking: document.getElementById('valParking'),
+      valDuration: document.getElementById('valDuration'),
+      theoreticalRho: document.getElementById('theoreticalRho'),
+      theoreticalHint: document.getElementById('theoreticalHint'),
+      paramLockHint: document.getElementById('paramLockHint'),
+
+      headerClock: document.getElementById('headerClock'),
+      headerMaxClock: document.getElementById('headerMaxClock'),
+      headerProgressPct: document.getElementById('headerProgressPct'),
+      headerProgressBar: document.getElementById('headerProgressBar'),
+      simStatusDot: document.getElementById('simStatusDot'),
+      simStatusText: document.getElementById('simStatusText'),
+
+      btnStartResume: document.getElementById('btnStartResume'),
+      btnStartResumeLabel: document.getElementById('btnStartResumeLabel'),
+      btnPause: document.getElementById('btnPause'),
+      btnInstant: document.getElementById('btnInstant'),
+      btnReset: document.getElementById('btnReset'),
+      speedSelect: document.getElementById('speedSelect'),
+
+      statArrived: document.getElementById('statArrived'),
+      statAdmitted: document.getElementById('statAdmitted'),
+      statDeparted: document.getElementById('statDeparted'),
+      statQueueLen: document.getElementById('statQueueLen'),
+      statMaxQueueBadge: document.getElementById('statMaxQueueBadge'),
+      statAvailable: document.getElementById('statAvailable'),
+      statAvailableSub: document.getElementById('statAvailableSub'),
+      statAvgWait: document.getElementById('statAvgWait'),
+      statAvgSystem: document.getElementById('statAvgSystem'),
+      statOccupancyCount: document.getElementById('statOccupancyCount'),
+      statOccupancyPct: document.getElementById('statOccupancyPct'),
+      barOccupancy: document.getElementById('barOccupancy'),
+      statActiveGates: document.getElementById('statActiveGates'),
+      statGateUtil: document.getElementById('statGateUtil'),
+      barGateUtil: document.getElementById('barGateUtil'),
+
+      garageFullBanner: document.getElementById('garageFullBanner'),
+      eventLogLine: document.getElementById('eventLogLine'),
+      felCountBadge: document.getElementById('felCountBadge'),
+      chartQueuePeak: document.getElementById('chartQueuePeak'),
+      chartOccPeak: document.getElementById('chartOccPeak'),
+
+      simCanvas: document.getElementById('simCanvas'),
+      queueChartCanvas: document.getElementById('queueChartCanvas'),
+      occupancyChartCanvas: document.getElementById('occupancyChartCanvas'),
+      comparisonChartCanvas: document.getElementById('comparisonChartCanvas'),
+      comparisonTableBody: document.getElementById('comparisonTableBody')
+    };
+
+    /**
+     * Synchronizes slider labels and calculates theoretical traffic intensity rho = lambda / (c * mu)
+     */
+    function updateParameterReadouts() {
+      const cfg = readConfigFromInputs();
+      el.valGates.textContent = `${cfg.gates} ${cfg.gates === 1 ? 'gate' : 'gates'}`;
+      el.valArrival.textContent = `${cfg.arrivalInterval.toFixed(1)} min`;
+      el.valService.textContent = `${cfg.serviceTime.toFixed(1)} min`;
+      el.valCapacity.textContent = `${cfg.capacity} spaces`;
+      el.valParking.textContent = `${cfg.parkingDuration} min`;
+      el.valDuration.textContent = `${cfg.duration} min`;
+      el.headerMaxClock.textContent = cfg.duration;
+
+      const lambda = 1 / cfg.arrivalInterval;
+      const mu = 1 / cfg.serviceTime;
+      const rho = lambda / (cfg.gates * mu);
+
+      el.theoreticalRho.textContent = rho.toFixed(2);
+      if (rho < 0.85) {
+        el.theoreticalRho.className = 'font-mono font-bold text-emerald-400';
+        el.theoreticalHint.textContent = 'Stable gate regime (ρ < 0.85). Low expected gate queuing unless garage fills.';
+      } else if (rho < 1.0) {
+        el.theoreticalRho.className = 'font-mono font-bold text-amber-400';
+        el.theoreticalHint.textContent = 'High gate utilization (0.85 ≤ ρ < 1.0). Noticeable queue fluctuations expected.';
+      } else {
+        el.theoreticalRho.className = 'font-mono font-bold text-rose-400';
+        el.theoreticalHint.textContent = 'Unstable gate bottleneck (ρ ≥ 1.0). Arrival rate exceeds combined gate throughput.';
+      }
+    }
+
+    function setSlidersDisabled(disabled) {
+      [el.paramGates, el.paramArrival, el.paramService, el.paramCapacity, el.paramParking, el.paramDuration].forEach(inp => {
+        inp.disabled = disabled;
+      });
+      el.paramLockHint.textContent = disabled ? 'Locked during run' : 'Editable';
+      el.paramLockHint.className = disabled ? 'text-[11px] text-amber-400' : 'text-[11px] text-slate-400';
+    }
+
+    /**
+     * Updates all 9 KPI cards, progress bar, and status badges
+     */
+    function updateDashboardUI() {
+      const m = sim.getMetrics();
+      const pct = Math.min(100, (m.clock / sim.config.duration) * 100);
+
+      el.headerClock.textContent = m.clock.toFixed(2);
+      el.headerProgressPct.textContent = `${Math.round(pct)}%`;
+      el.headerProgressBar.style.width = `${pct}%`;
+
+      el.statArrived.textContent = m.totalArrived;
+      el.statAdmitted.textContent = m.totalAdmitted;
+      el.statDeparted.textContent = m.totalDeparted;
+      el.statQueueLen.textContent = m.currentQueueLength;
+      el.statMaxQueueBadge.textContent = `Max: ${m.maxQueueLength}`;
+
+      el.statAvailable.textContent = m.availableSpaces;
+      el.statAvailableSub.textContent = `of ${m.capacity} total bays`;
+      el.statAvailable.className = m.availableSpaces === 0
+        ? 'font-mono text-2xl font-bold text-rose-400 mt-1'
+        : 'font-mono text-2xl font-bold text-emerald-400 mt-1';
+
+      el.statAvgWait.textContent = m.avgWaitTime.toFixed(2);
+      el.statAvgSystem.textContent = m.avgSystemTime.toFixed(2);
+
+      el.statOccupancyCount.textContent = `${m.occupiedCount}/${m.capacity}`;
+      el.statOccupancyPct.textContent = `${m.occupancyPct.toFixed(1)}%`;
+      el.barOccupancy.style.width = `${m.occupancyPct}%`;
+      el.barOccupancy.className = m.occupancyPct >= 100
+        ? 'h-full bg-rose-500 transition-all duration-150'
+        : m.occupancyPct >= 80
+          ? 'h-full bg-amber-400 transition-all duration-150'
+          : 'h-full bg-sky-400 transition-all duration-150';
+
+      el.statActiveGates.textContent = `${m.busyGatesCount} / ${m.totalGates} busy`;
+      el.statGateUtil.textContent = `${m.gateUtilizationPct.toFixed(1)}%`;
+      el.barGateUtil.style.width = `${m.gateUtilizationPct}%`;
+
+      // Show/Hide Garage Full Alert Banner
+      if (m.availableSpaces === 0) {
+        el.garageFullBanner.classList.remove('hidden');
+      } else {
+        el.garageFullBanner.classList.add('hidden');
+      }
+
+      el.eventLogLine.textContent = sim.latestLog;
+      el.felCountBadge.textContent = `Pending Events: ${m.pendingEvents}`;
+
+      // Update status indicator
+      if (sim.isComplete) {
+        el.simStatusDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+        el.simStatusText.textContent = 'Completed';
+        el.simStatusText.className = 'text-emerald-400 font-semibold';
+        el.btnStartResume.disabled = true;
+        el.btnStartResume.classList.add('opacity-40', 'cursor-not-allowed');
+        el.btnPause.disabled = true;
+        setSlidersDisabled(false);
+      } else if (state.running) {
+        el.simStatusDot.className = 'w-2 h-2 rounded-full bg-[#38bdf8] animate-ping';
+        el.simStatusText.textContent = 'Running';
+        el.simStatusText.className = 'text-[#38bdf8] font-semibold';
+      } else if (m.clock > 0) {
+        el.simStatusDot.className = 'w-2 h-2 rounded-full bg-amber-400';
+        el.simStatusText.textContent = 'Paused';
+        el.simStatusText.className = 'text-amber-400 font-semibold';
+      } else {
+        el.simStatusDot.className = 'w-2 h-2 rounded-full bg-slate-400';
+        el.simStatusText.textContent = 'Ready';
+        el.simStatusText.className = 'text-slate-300 font-semibold';
+      }
+    }
+
+    /**
+     * ============================================================================
+     * HTML5 CANVAS RENDERERS (FACILITY VIEW + LIVE TIME-SERIES + COMPARISON BARS)
+     * ============================================================================
+     */
+    function setupHighDPICanvas(canvas) {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      const width = Math.max(280, rect.width);
+      const height = Math.max(180, rect.height);
+      if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
+        canvas.width = Math.round(width * dpr);
+        canvas.height = Math.round(height * dpr);
+      }
+      const ctx = canvas.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      return { ctx, width, height };
+    }
+
+    function drawRoundedRect(ctx, x, y, w, h, r) {
+      const radius = Math.min(r, w / 2, h / 2);
+      ctx.beginPath();
+      ctx.moveTo(x + radius, y);
+      ctx.arcTo(x + w, y, x + w, y + h, radius);
+      ctx.arcTo(x + w, y + h, x, y + h, radius);
+      ctx.arcTo(x, y + h, x, y, radius);
+      ctx.arcTo(x, y, x + w, y, radius);
+      ctx.closePath();
+    }
+
+    function drawCarIcon(ctx, x, y, w, h, fillColor, label = '') {
+      ctx.save();
+      // Car shadow
+      ctx.fillStyle = 'rgba(0,0,0,0.35)';
+      drawRoundedRect(ctx, x + 1.5, y + 2, w, h, 4);
+      ctx.fill();
+
+      // Car body
+      ctx.fillStyle = fillColor;
+      drawRoundedRect(ctx, x, y, w, h, 4);
+      ctx.fill();
+
+      // Windshield highlight
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
+      drawRoundedRect(ctx, x + w * 0.55, y + 2.5, w * 0.24, h - 5, 2);
+      ctx.fill();
+
+      if (label && w >= 24) {
+        ctx.fillStyle = '#060d1a';
+        ctx.font = 'bold 8px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, x + w * 0.32, y + h / 2 + 0.5);
+      }
+      ctx.restore();
+    }
+
+    /**
+     * Renders the 3-Zone Top-Down Parking Facility:
+     *  Zone 1 (Left): Approach Road & FIFO Waiting Queue
+     *  Zone 2 (Middle): Dynamic Entrance Gates (1 to 6) with progress bars
+     *  Zone 3 (Right): Parking Garage Grid (20 to 200 spaces)
+     */
+    function renderFacilityCanvas() {
+      const { ctx, width, height } = setupHighDPICanvas(el.simCanvas);
+
+      // Background
+      ctx.fillStyle = '#060d1a';
+      ctx.fillRect(0, 0, width, height);
+
+      // Subtle architectural grid
+      ctx.strokeStyle = 'rgba(30, 41, 59, 0.45)';
+      ctx.lineWidth = 1;
+      for (let gx = 0; gx < width; gx += 24) {
+        ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, height); ctx.stroke();
+      }
+      for (let gy = 0; gy < height; gy += 24) {
+        ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(width, gy); ctx.stroke();
+      }
+
+      // Compute responsive zone widths
+      const pad = 14;
+      const queueZoneW = Math.max(115, width * 0.27);
+      const gateZoneW = Math.max(105, width * 0.21);
+      const garageZoneW = width - queueZoneW - gateZoneW - pad * 4;
+
+      const z1X = pad;
+      const z2X = z1X + queueZoneW + pad;
+      const z3X = z2X + gateZoneW + pad;
+      const topY = 34;
+      const zoneH = height - topY - pad;
+
+      // Zone Headers
+      ctx.font = 'bold 11px "Inter", sans-serif';
+      ctx.fillStyle = '#94a3b8';
+      ctx.textAlign = 'left';
+      ctx.fillText(`FIFO WAITING QUEUE (${sim.fifoQueue.length})`, z1X, 20);
+      ctx.fillText(`ENTRY GATES (${sim.gates.length})`, z2X, 20);
+      ctx.fillText(`PARKING GARAGE (${sim.occupiedCount}/${sim.config.capacity})`, z3X, 20);
+
+      // ---- ZONE 1: APPROACH ROAD & FIFO QUEUE ----
+      ctx.fillStyle = '#0b1426';
+      drawRoundedRect(ctx, z1X, topY, queueZoneW, zoneH, 12);
+      ctx.fill();
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      // Road lane markings
+      const laneH = Math.min(54, zoneH * 0.24);
+      const laneY = topY + zoneH / 2 - laneH / 2;
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(z1X + 8, laneY, queueZoneW - 16, laneH);
+      ctx.strokeStyle = '#334155';
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath();
+      ctx.moveTo(z1X + 12, laneY + laneH / 2);
+      ctx.lineTo(z1X + queueZoneW - 12, laneY + laneH / 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Draw vehicles waiting in FIFO queue (right-most = head of queue closest to gates)
+      const carW = 28;
+      const carH = 16;
+      const carGap = 6;
+      const maxVisibleCars = Math.max(1, Math.floor((queueZoneW - 24) / (carW + carGap)));
+      const visibleCount = Math.min(sim.fifoQueue.length, maxVisibleCars);
+
+      for (let i = 0; i < visibleCount; i++) {
+        const veh = sim.fifoQueue[i];
+        const cx = z1X + queueZoneW - 14 - carW - i * (carW + carGap);
+        const cy = laneY + laneH / 2 - carH / 2;
+        drawCarIcon(ctx, cx, cy, carW, carH, '#38bdf8', `#${veh.id}`);
+      }
+
+      // Overflow indicator if queue exceeds road length
+      if (sim.fifoQueue.length > maxVisibleCars) {
+        const overflow = sim.fifoQueue.length - maxVisibleCars;
+        ctx.fillStyle = 'rgba(245, 158, 11, 0.2)';
+        drawRoundedRect(ctx, z1X + 12, topY + 12, queueZoneW - 24, 24, 6);
+        ctx.fill();
+        ctx.fillStyle = '#fbbf24';
+        ctx.font = 'bold 11px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(`+${overflow} more queued`, z1X + queueZoneW / 2, topY + 27);
+      }
+
+      // Direction arrow into gates
+      ctx.fillStyle = '#475569';
+      ctx.font = '10px "Inter", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('FIFO Flow →', z1X + queueZoneW / 2, topY + zoneH - 12);
+
+      // ---- ZONE 2: ENTRANCE GATES ----
+      ctx.fillStyle = '#0b1426';
+      drawRoundedRect(ctx, z2X, topY, gateZoneW, zoneH, 12);
+      ctx.fill();
+      ctx.strokeStyle = '#1e293b';
+      ctx.stroke();
+
+      const numGates = sim.gates.length;
+      const gateSlotH = (zoneH - 20) / numGates;
+      const boxH = Math.min(48, gateSlotH - 8);
+
+      sim.gates.forEach((gate, idx) => {
+        const gy = topY + 10 + idx * gateSlotH + (gateSlotH - boxH) / 2;
+        const gx = z2X + 10;
+        const gw = gateZoneW - 20;
+
+        // Gate booth card
+        ctx.fillStyle = gate.busy ? 'rgba(245, 158, 11, 0.14)' : 'rgba(16, 185, 129, 0.10)';
+        drawRoundedRect(ctx, gx, gy, gw, boxH, 8);
+        ctx.fill();
+        ctx.strokeStyle = gate.busy ? '#f59e0b' : '#10b981';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+
+        // Gate label & status
+        ctx.font = 'bold 10px "JetBrains Mono", monospace';
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillText(`G${gate.id + 1}`, gx + 8, gy + 15);
+
+        ctx.textAlign = 'right';
+        ctx.fillStyle = gate.busy ? '#fbbf24' : '#34d399';
+        ctx.fillText(gate.busy ? 'BUSY' : 'OPEN', gx + gw - 8, gy + 15);
+
+        // If busy, draw processing car + service progress bar
+        if (gate.busy && gate.vehicle) {
+          const totalDur = Math.max(0.001, gate.serviceEndTime - gate.serviceStartTime);
+          const pct = Math.min(1, Math.max(0, (sim.clock - gate.serviceStartTime) / totalDur));
+
+          // Progress track
+          const barX = gx + 8;
+          const barY = gy + boxH - 10;
+          const barW = gw - 16;
+          ctx.fillStyle = '#060d1a';
+          ctx.fillRect(barX, barY, barW, 4);
+          ctx.fillStyle = '#f59e0b';
+          ctx.fillRect(barX, barY, barW * pct, 4);
+
+          if (boxH >= 36) {
+            drawCarIcon(ctx, gx + gw / 2 - 13, gy + 12, 26, 13, '#fbbf24', `#${gate.vehicle.id}`);
+          }
+        } else {
+          // Open barrier arm line
+          ctx.strokeStyle = '#10b981';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(gx + gw - 16, gy + boxH - 8);
+          ctx.lineTo(gx + gw - 16, gy + 20);
+          ctx.stroke();
+        }
+      });
+
+      // ---- ZONE 3: PARKING GARAGE SPACES GRID ----
+      ctx.fillStyle = '#0b1426';
+      drawRoundedRect(ctx, z3X, topY, garageZoneW, zoneH, 12);
+      ctx.fill();
+      ctx.strokeStyle = sim.occupiedCount >= sim.config.capacity ? '#ef4444' : '#1e293b';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      const cap = sim.config.capacity;
+      // Dynamically compute optimal columns & rows for 20 to 200 stalls
+      const aspect = garageZoneW / Math.max(1, zoneH);
+      let cols = Math.ceil(Math.sqrt(cap * aspect));
+      cols = Math.max(4, Math.min(20, cols));
+      const rows = Math.ceil(cap / cols);
+
+      const innerPad = 12;
+      const cellGap = cap > 100 ? 3 : 5;
+      const cellW = (garageZoneW - innerPad * 2 - cellGap * (cols - 1)) / cols;
+      const cellH = (zoneH - innerPad * 2 - cellGap * (rows - 1)) / rows;
+
+      for (let i = 0; i < cap; i++) {
+        const r = Math.floor(i / cols);
+        const c = i % cols;
+        const sx = z3X + innerPad + c * (cellW + cellGap);
+        const sy = topY + innerPad + r * (cellH + cellGap);
+        const occupant = sim.stalls[i];
+
+        if (occupant) {
+          // Occupied parking stall
+          ctx.fillStyle = 'rgba(59, 130, 246, 0.22)';
+          drawRoundedRect(ctx, sx, sy, cellW, cellH, 3);
+          ctx.fill();
+          ctx.strokeStyle = '#3b82f6';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+
+          // Mini parked car graphic
+          const cw = Math.max(6, cellW * 0.72);
+          const ch = Math.max(5, cellH * 0.65);
+          ctx.fillStyle = '#60a5fa';
+          drawRoundedRect(ctx, sx + (cellW - cw) / 2, sy + (cellH - ch) / 2, cw, ch, 2);
+          ctx.fill();
+        } else {
+          // Available parking stall
+          ctx.fillStyle = 'rgba(16, 185, 129, 0.08)';
+          drawRoundedRect(ctx, sx, sy, cellW, cellH, 3);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(16, 185, 129, 0.35)';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
+      }
+    }
+
+    /**
+     * Generic smooth line/area time-series chart renderer
+     */
+    function renderTimeSeriesChart(canvas, dataPoints, valueKey, maxY, strokeColor, fillGradientTop, unitSuffix, thresholdY = null) {
+      const { ctx, width, height } = setupHighDPICanvas(canvas);
+
+      ctx.fillStyle = '#060d1a';
+      ctx.fillRect(0, 0, width, height);
+
+      const padLeft = 40;
+      const padRight = 14;
+      const padTop = 14;
+      const padBottom = 26;
+      const plotW = width - padLeft - padRight;
+      const plotH = height - padTop - padBottom;
+
+      // Grid lines & Y-axis labels
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 1;
+      ctx.font = '10px "JetBrains Mono", monospace';
+      ctx.fillStyle = '#64748b';
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+
+      const yTicks = 4;
+      for (let i = 0; i <= yTicks; i++) {
+        const frac = i / yTicks;
+        const y = padTop + plotH - frac * plotH;
+        const val = maxY * frac;
+
+        ctx.beginPath();
+        ctx.moveTo(padLeft, y);
+        ctx.lineTo(padLeft + plotW, y);
+        ctx.stroke();
+
+        const label = unitSuffix === '%' ? `${Math.round(val)}%` : `${Math.round(val)}`;
+        ctx.fillText(label, padLeft - 6, y);
+      }
+
+      // X-axis labels (Simulation Time)
+      const maxTime = Math.max(sim.config.duration, sim.clock);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      for (let i = 0; i <= 4; i++) {
+        const frac = i / 4;
+        const x = padLeft + frac * plotW;
+        const tVal = Math.round(maxTime * frac);
+        ctx.fillText(`${tVal}m`, x, padTop + plotH + 7);
+      }
+
+      // Optional 100% Capacity Threshold Dashed Line
+      if (thresholdY !== null && thresholdY <= maxY) {
+        const ty = padTop + plotH - (thresholdY / maxY) * plotH;
+        ctx.save();
+        ctx.strokeStyle = 'rgba(239, 68, 68, 0.55)';
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.moveTo(padLeft, ty);
+        ctx.lineTo(padLeft + plotW, ty);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      if (dataPoints.length < 2) return;
+
+      // Build line path
+      const grad = ctx.createLinearGradient(0, padTop, 0, padTop + plotH);
+      grad.addColorStop(0, fillGradientTop);
+      grad.addColorStop(1, 'rgba(6, 13, 26, 0.0)');
+
+      ctx.beginPath();
+      dataPoints.forEach((pt, idx) => {
+        const x = padLeft + (pt.time / maxTime) * plotW;
+        const clampedVal = Math.min(maxY, Math.max(0, pt[valueKey]));
+        const y = padTop + plotH - (clampedVal / maxY) * plotH;
+        if (idx === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+
+      // Stroke line
+      ctx.strokeStyle = strokeColor;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Fill area under curve
+      const lastPt = dataPoints[dataPoints.length - 1];
+      const firstPt = dataPoints[0];
+      ctx.lineTo(padLeft + (lastPt.time / maxTime) * plotW, padTop + plotH);
+      ctx.lineTo(padLeft + (firstPt.time / maxTime) * plotW, padTop + plotH);
+      ctx.closePath();
+      ctx.fillStyle = grad;
+      ctx.fill();
+    }
+
+    function renderAllCharts() {
+      const hist = sim.history;
+      let peakQueue = 0;
+      let peakOcc = 0;
+      for (const h of hist) {
+        if (h.queueLength > peakQueue) peakQueue = h.queueLength;
+        if (h.occupancyPct > peakOcc) peakOcc = h.occupancyPct;
+      }
+
+      el.chartQueuePeak.textContent = `Peak: ${peakQueue}`;
+      el.chartOccPeak.textContent = `Peak: ${peakOcc.toFixed(1)}%`;
+
+      const yMaxQueue = Math.max(5, Math.ceil(peakQueue * 1.2));
+      renderTimeSeriesChart(
+        el.queueChartCanvas,
+        hist,
+        'queueLength',
+        yMaxQueue,
+        '#f59e0b',
+        'rgba(245, 158, 11, 0.28)',
+        ''
+      );
+
+      renderTimeSeriesChart(
+        el.occupancyChartCanvas,
+        hist,
+        'occupancyPct',
+        100,
+        '#38bdf8',
+        'rgba(56, 189, 248, 0.28)',
+        '%',
+        100
+      );
+    }
+
+    /**
+     * ============================================================================
+     * SCENARIO COMPARISON LAB (MONTE CARLO DES REPLICATIONS)
+     * ============================================================================
+     */
+    function evaluateScenarioMonteCarlo(label, cfg, replications = 5) {
+      let sumArrived = 0;
+      let sumAdmitted = 0;
+      let sumWait = 0;
+      let sumSystem = 0;
+      let sumMaxQ = 0;
+      let sumGateUtil = 0;
+      let sumAvgOcc = 0;
+
+      for (let r = 0; r < replications; r++) {
+        const runner = new ParkingGarageDES(cfg);
+        runner.runToCompletion();
+        const m = runner.getMetrics();
+        sumArrived += m.totalArrived;
+        sumAdmitted += m.totalAdmitted;
+        sumWait += m.avgWaitTime;
+        sumSystem += m.avgSystemTime;
+        sumMaxQ += m.maxQueueLength;
+        sumGateUtil += m.gateUtilizationPct;
+        sumAvgOcc += m.avgOccupancyPct;
+      }
+
+      return {
+        label,
+        cfg,
+        avgArrived: sumArrived / replications,
+        avgAdmitted: sumAdmitted / replications,
+        avgWait: sumWait / replications,
+        avgSystem: sumSystem / replications,
+        avgMaxQueue: sumMaxQ / replications,
+        avgGateUtil: sumGateUtil / replications,
+        avgOccupancy: sumAvgOcc / replications
+      };
+    }
+
+    function renderComparisonLab() {
+      const rows = state.comparisonScenarios;
+      el.comparisonTableBody.innerHTML = '';
+
+      if (rows.length === 0) {
+        el.comparisonTableBody.innerHTML = `
+          <tr>
+            <td colspan="8" class="py-6 text-center text-slate-400">
+              Select a comparison preset above or click "+ Add Current Config" to evaluate scenarios.
+            </td>
+          </tr>`;
+      } else {
+        rows.forEach((row) => {
+          const tr = document.createElement('tr');
+          tr.className = 'hover:bg-slate-800/40 transition';
+          tr.innerHTML = `
+            <td class="py-2.5 px-3.5 font-semibold text-white">${row.label}</td>
+            <td class="py-2.5 px-3 font-mono text-slate-300">${row.cfg.gates}G / ${row.cfg.arrivalInterval.toFixed(1)}m / ${row.cfg.capacity}sp</td>
+            <td class="py-2.5 px-3 font-mono text-right text-sky-300">${row.avgAdmitted.toFixed(1)} / ${row.avgArrived.toFixed(1)}</td>
+            <td class="py-2.5 px-3 font-mono text-right font-bold text-amber-400">${row.avgWait.toFixed(2)}m</td>
+            <td class="py-2.5 px-3 font-mono text-right text-blue-300">${row.avgSystem.toFixed(2)}m</td>
+            <td class="py-2.5 px-3 font-mono text-right text-slate-200">${row.avgMaxQueue.toFixed(1)}</td>
+            <td class="py-2.5 px-3 font-mono text-right text-emerald-400">${row.avgGateUtil.toFixed(1)}%</td>
+            <td class="py-2.5 px-3.5 font-mono text-right text-slate-200">${row.avgOccupancy.toFixed(1)}%</td>
+          `;
+          el.comparisonTableBody.appendChild(tr);
+        });
+      }
+
+      // Draw grouped bar chart on comparisonChartCanvas
+      const { ctx, width, height } = setupHighDPICanvas(el.comparisonChartCanvas);
+      ctx.fillStyle = '#060d1a';
+      ctx.fillRect(0, 0, width, height);
+
+      if (rows.length === 0) return;
+
+      const padLeft = 38;
+      const padRight = 16;
+      const padTop = 16;
+      const padBottom = 34;
+      const plotW = width - padLeft - padRight;
+      const plotH = height - padTop - padBottom;
+
+      // Determine scale for Wait Time & Peak Queue (left axis) while Gate Util is 0-100%
+      const maxMetric = Math.max(
+        10,
+        ...rows.map(r => Math.max(r.avgWait, r.avgMaxQueue, 20))
+      );
+      const yScaleMax = Math.ceil(maxMetric / 10) * 10;
+
+      // Grid lines
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 1;
+      ctx.font = '10px "JetBrains Mono", monospace';
+      ctx.fillStyle = '#64748b';
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+
+      for (let i = 0; i <= 4; i++) {
+        const frac = i / 4;
+        const y = padTop + plotH - frac * plotH;
+        ctx.beginPath();
+        ctx.moveTo(padLeft, y);
+        ctx.lineTo(padLeft + plotW, y);
+        ctx.stroke();
+        ctx.fillText(`${Math.round(yScaleMax * frac)}`, padLeft - 6, y);
+      }
+
+      const groupW = plotW / rows.length;
+      const barW = Math.min(24, (groupW - 24) / 3);
+
+      rows.forEach((row, idx) => {
+        const groupCenterX = padLeft + idx * groupW + groupW / 2;
+
+        // Bar 1: Avg Wait Time (Amber)
+        const h1 = Math.min(plotH, (row.avgWait / yScaleMax) * plotH);
+        ctx.fillStyle = '#f59e0b';
+        drawRoundedRect(ctx, groupCenterX - barW * 1.5 - 2, padTop + plotH - h1, barW, h1, 3);
+        ctx.fill();
+
+        // Bar 2: Peak Queue Length (Cyan)
+        const h2 = Math.min(plotH, (row.avgMaxQueue / yScaleMax) * plotH);
+        ctx.fillStyle = '#38bdf8';
+        drawRoundedRect(ctx, groupCenterX - barW * 0.5, padTop + plotH - h2, barW, h2, 3);
+        ctx.fill();
+
+        // Bar 3: Gate Utilization scaled 0..100 -> 0..plotH (Emerald)
+        const h3 = (row.avgGateUtil / 100) * plotH;
+        ctx.fillStyle = '#10b981';
+        drawRoundedRect(ctx, groupCenterX + barW * 0.5 + 2, padTop + plotH - h3, barW, h3, 3);
+        ctx.fill();
+
+        // Scenario X-axis label
+        ctx.fillStyle = '#cbd5e1';
+        ctx.font = '10px "Inter", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        const shortLabel = row.label.length > 22 ? row.label.slice(0, 20) + '…' : row.label;
+        ctx.fillText(shortLabel, groupCenterX, padTop + plotH + 8);
+      });
+    }
+
+    function runComparisonPreset(type) {
+      const base = readConfigFromInputs();
+      if (type === 'gates') {
+        state.comparisonScenarios = [
+          evaluateScenarioMonteCarlo('1 Entrance Gate', { ...base, gates: 1, arrivalInterval: 1.8, serviceTime: 2.5 }),
+          evaluateScenarioMonteCarlo('3 Entrance Gates', { ...base, gates: 3, arrivalInterval: 1.8, serviceTime: 2.5 })
+        ];
+      } else if (type === 'arrivals') {
+        state.comparisonScenarios = [
+          evaluateScenarioMonteCarlo('Low Arrival (4.0m int)', { ...base, arrivalInterval: 4.0, gates: 2 }),
+          evaluateScenarioMonteCarlo('High Arrival (1.0m int)', { ...base, arrivalInterval: 1.0, gates: 2 })
+        ];
+      } else if (type === 'capacity') {
+        state.comparisonScenarios = [
+          evaluateScenarioMonteCarlo('Small Garage (25 spaces)', { ...base, capacity: 25, arrivalInterval: 1.5, parkingDuration: 60 }),
+          evaluateScenarioMonteCarlo('Large Garage (120 spaces)', { ...base, capacity: 120, arrivalInterval: 1.5, parkingDuration: 60 })
+        ];
+      }
+      renderComparisonLab();
+    }
+
+    /**
+     * ============================================================================
+     * MAIN ANIMATION LOOP & EVENT LISTENERS
+     * ============================================================================
+     */
+    function animationLoop(timestamp) {
+      if (state.running) {
+        if (state.lastFrameTimestamp !== null) {
+          const dtRealSeconds = Math.min(0.1, (timestamp - state.lastFrameTimestamp) / 1000);
+          const dtSimMinutes = dtRealSeconds * state.speed;
+          sim.advanceTo(sim.clock + dtSimMinutes);
+
+          if (sim.isComplete) {
+            state.running = false;
+          }
+        }
+        state.lastFrameTimestamp = timestamp;
+        updateDashboardUI();
+        renderFacilityCanvas();
+        renderAllCharts();
+      }
+      requestAnimationFrame(animationLoop);
+    }
+
+    function startOrResumeSimulation() {
+      if (sim.isComplete) return;
+      state.running = true;
+      state.lastFrameTimestamp = performance.now();
+      setSlidersDisabled(true);
+      el.btnStartResume.disabled = true;
+      el.btnStartResume.classList.add('opacity-40', 'cursor-not-allowed');
+      el.btnPause.disabled = false;
+      updateDashboardUI();
+    }
+
+    function pauseSimulation() {
+      state.running = false;
+      state.lastFrameTimestamp = null;
+      el.btnStartResume.disabled = false;
+      el.btnStartResume.classList.remove('opacity-40', 'cursor-not-allowed');
+      el.btnStartResumeLabel.textContent = 'Resume';
+      el.btnPause.disabled = true;
+      updateDashboardUI();
+    }
+
+    function resetSimulation() {
+      state.running = false;
+      state.lastFrameTimestamp = null;
+      const cfg = readConfigFromInputs();
+      sim.reset(cfg);
+      setSlidersDisabled(false);
+      el.btnStartResume.disabled = false;
+      el.btnStartResume.classList.remove('opacity-40', 'cursor-not-allowed');
+      el.btnStartResumeLabel.textContent = 'Start';
+      el.btnPause.disabled = true;
+      updateDashboardUI();
+      renderFacilityCanvas();
+      renderAllCharts();
+    }
+
+    function instantFinishSimulation() {
+      state.running = false;
+      state.lastFrameTimestamp = null;
+      sim.runToCompletion();
+      updateDashboardUI();
+      renderFacilityCanvas();
+      renderAllCharts();
+    }
+
+    // Bind Parameter Sliders
+    [el.paramGates, el.paramArrival, el.paramService, el.paramCapacity, el.paramParking, el.paramDuration].forEach(slider => {
+      slider.addEventListener('input', () => {
+        updateParameterReadouts();
+        if (!state.running && sim.clock === 0) {
+          resetSimulation();
+        }
+      });
+    });
+
+    // Bind Playback Controls
+    el.btnStartResume.addEventListener('click', startOrResumeSimulation);
+    el.btnPause.addEventListener('click', pauseSimulation);
+    el.btnReset.addEventListener('click', resetSimulation);
+    el.btnInstant.addEventListener('click', instantFinishSimulation);
+
+    el.speedSelect.addEventListener('change', (e) => {
+      state.speed = parseFloat(e.target.value);
+    });
+
+    // Bind Quick Configuration Presets
+    document.querySelectorAll('.preset-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const key = btn.getAttribute('data-preset');
+        if (key === 'balanced') {
+          el.paramGates.value = 2;
+          el.paramArrival.value = 2.0;
+          el.paramService.value = 2.5;
+          el.paramCapacity.value = 50;
+          el.paramParking.value = 45;
+          el.paramDuration.value = 120;
+        } else if (key === 'bottleneck') {
+          el.paramGates.value = 1;
+          el.paramArrival.value = 1.5;
+          el.paramService.value = 3.0;
+          el.paramCapacity.value = 60;
+          el.paramParking.value = 40;
+          el.paramDuration.value = 120;
+        } else if (key === 'spillback') {
+          el.paramGates.value = 3;
+          el.paramArrival.value = 1.0;
+          el.paramService.value = 1.5;
+          el.paramCapacity.value = 25;
+          el.paramParking.value = 75;
+          el.paramDuration.value = 120;
+        } else if (key === 'highcap') {
+          el.paramGates.value = 4;
+          el.paramArrival.value = 0.8;
+          el.paramService.value = 2.0;
+          el.paramCapacity.value = 150;
+          el.paramParking.value = 60;
+          el.paramDuration.value = 150;
+        }
+        updateParameterReadouts();
+        resetSimulation();
+      });
+    });
+
+    // Bind Bottom Tabs
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const target = btn.getAttribute('data-tab');
+        document.querySelectorAll('.tab-btn').forEach(b => {
+          b.classList.remove('active', 'text-[#38bdf8]', 'bg-[#0f1b33]', 'border-t', 'border-x', 'border-[#1e293b]');
+          b.classList.add('text-slate-400');
+        });
+        btn.classList.add('active', 'text-[#38bdf8]', 'bg-[#0f1b33]', 'border-t', 'border-x', 'border-[#1e293b]');
+        btn.classList.remove('text-slate-400');
+
+        document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+        document.getElementById(`tab-${target}`).classList.remove('hidden');
+
+        if (target === 'charts') renderAllCharts();
+        if (target === 'compare') renderComparisonLab();
+      });
+    });
+
+    // Bind Scenario Comparison Buttons
+    document.querySelectorAll('.comp-preset-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        runComparisonPreset(btn.getAttribute('data-comp-preset'));
+      });
+    });
+
+    document.getElementById('btnSnapshotCurrent').addEventListener('click', () => {
+      const cfg = readConfigFromInputs();
+      const label = `Custom (${cfg.gates}G, ${cfg.arrivalInterval}m, ${cfg.capacity}sp)`;
+      state.comparisonScenarios.push(evaluateScenarioMonteCarlo(label, cfg));
+      renderComparisonLab();
+    });
+
+    document.getElementById('btnClearCompare').addEventListener('click', () => {
+      state.comparisonScenarios = [];
+      renderComparisonLab();
+    });
+
+    // Handle Responsive Window Resize
+    window.addEventListener('resize', () => {
+      renderFacilityCanvas();
+      renderAllCharts();
+      renderComparisonLab();
+    });
+
+    // Initialize Application on Load
+    window.onload = function () {
+      updateParameterReadouts();
+      resetSimulation();
+      // Pre-populate Scenario Comparison Lab with 1 Gate vs 3 Gates so it's immediately ready
+      runComparisonPreset('gates');
+      requestAnimationFrame(animationLoop);
+    };
+  </script>
+</body>
+</html>
